@@ -1,1 +1,1 @@
-import GTrie
+from . import GTrie as GTrie
