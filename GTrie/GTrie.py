@@ -1,5 +1,6 @@
 """G-tries for induced subgraph matching on simple NetworkX graphs."""
 
+import numbers
 import pickle
 import random
 import sys
@@ -61,7 +62,7 @@ def _state_repr(value):
         items = sorted(
             (_state_repr(k), _state_repr(v)) for k, v in value.items()
         )
-        return repr(items)
+        return "dict" + repr(items)
     if isinstance(value, list):
         return repr([_state_repr(item) for item in value])
     if isinstance(value, tuple):
@@ -77,6 +78,15 @@ def _state_repr(value):
         return repr(0)
 
     if getattr(value, "ndim", 0) == 0:
+        if isinstance(value, numbers.Complex) and not isinstance(
+            value, numbers.Real
+        ):
+            if _states_equal(value.imag, 0):
+                return _state_repr(value.real)
+            return "complex" + repr(
+                (_state_repr(value.real), _state_repr(value.imag))
+            )
+
         try:
             integer = int(value)
         except (TypeError, ValueError, OverflowError):
@@ -85,10 +95,16 @@ def _state_repr(value):
             return repr(integer)
 
         try:
-            if _states_equal(value.imag, 0):
-                return _state_repr(value.real)
-        except AttributeError:
-            pass
+            ratio = value.as_integer_ratio()
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            ratio = None
+        if ratio is not None:
+            return "frac" + repr(ratio)
+
+        if _states_equal(value, float("inf")):
+            return repr(float("inf"))
+        if _states_equal(value, float("-inf")):
+            return repr(float("-inf"))
     return repr(value)
 
 
