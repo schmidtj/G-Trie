@@ -1,5 +1,6 @@
 """G-tries for induced subgraph matching on simple NetworkX graphs."""
 
+import numbers
 import pickle
 import random
 import sys
@@ -40,6 +41,73 @@ def _conditions(graph, states):
     ]
 
 
+def _states_equal(left, right):
+    """True when == holds, including NumPy scalar comparisons."""
+    try:
+        result = left == right
+    except (TypeError, ValueError):
+        return False
+    if result is True or result is False:
+        return result
+    return (
+        type(result).__name__ == "bool_"
+        and getattr(result, "ndim", 1) == 0
+        and bool(result)
+    )
+
+
+def _state_repr(value):
+    """repr() after identifying attributes that compare equal with ==."""
+    if isinstance(value, dict):
+        items = sorted(
+            (_state_repr(k), _state_repr(v)) for k, v in value.items()
+        )
+        return "dict" + repr(items)
+    if isinstance(value, list):
+        return repr([_state_repr(item) for item in value])
+    if isinstance(value, tuple):
+        return repr(tuple(_state_repr(item) for item in value))
+    if isinstance(value, (set, frozenset)):
+        items = sorted(_state_repr(item) for item in value)
+        return "set" + repr(tuple(items))
+
+    # True == 1 and False == 0, including values such as 1.0.
+    if _states_equal(value, True):
+        return repr(1)
+    if _states_equal(value, False):
+        return repr(0)
+
+    if getattr(value, "ndim", 0) == 0:
+        if isinstance(value, numbers.Complex) and not isinstance(
+            value, numbers.Real
+        ):
+            if _states_equal(value.imag, 0):
+                return _state_repr(value.real)
+            return "complex" + repr(
+                (_state_repr(value.real), _state_repr(value.imag))
+            )
+
+        try:
+            integer = int(value)
+        except (TypeError, ValueError, OverflowError):
+            integer = None
+        if integer is not None and _states_equal(value, integer):
+            return repr(integer)
+
+        try:
+            ratio = value.as_integer_ratio()
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            ratio = None
+        if ratio is not None:
+            return "frac" + repr(ratio)
+
+        if _states_equal(value, float("inf")):
+            return repr(float("inf"))
+        if _states_equal(value, float("-inf")):
+            return repr(float("-inf"))
+    return repr(value)
+
+
 def _canonical_order(graph, states):
     """Remove non-articulation vertices, resolving ties by graph structure."""
     original = dict(graph.degree)
@@ -50,7 +118,9 @@ def _canonical_order(graph, states):
             return edges
 
         def key(data):
-            return sorted((repr(k), repr(v)) for k, v in data.items())
+            return sorted(
+                (_state_repr(k), _state_repr(v)) for k, v in data.items()
+            )
 
         return (
             edges,
